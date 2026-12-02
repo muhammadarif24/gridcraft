@@ -32,13 +32,46 @@ pub(crate) fn read_font(path: &std::path::Path) -> Option<Vec<u8>> {
     (bytes.len() as u64 <= MAX_FONT_FILE).then_some(bytes)
 }
 
+/// Helply: on the web a "file" is a font held in memory: the embedded Bengali craft-fonts faces and
+/// the fonts the page stored from the user's own computer (IndexedDB), keyed by a `mem/…` path.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn read_font(_path: &std::path::Path) -> Option<Vec<u8>> {
-    None
+pub(crate) fn read_font(path: &std::path::Path) -> Option<Vec<u8>> {
+    let key = path.to_str()?;
+    let mem = MEM.get()?.read().ok()?;
+    mem.iter().find(|(k, _)| k == key).map(|(_, b)| b.to_vec())
+}
+
+#[cfg(target_arch = "wasm32")]
+static MEM: OnceLock<std::sync::RwLock<Vec<(String, std::sync::Arc<Vec<u8>>)>>> = OnceLock::new();
+
+/// Helply (web): catalog `fonts` (name, bytes) plus the embedded craft-fonts faces, so cells and the
+/// font list can use them. Called once by the web shell after reading IndexedDB (even when empty).
+#[cfg(target_arch = "wasm32")]
+pub fn add_web_fonts(fonts: Vec<(String, Vec<u8>)>) {
+    if CATALOG.get().is_some() {
+        return;
+    }
+    let mut mem: Vec<(String, std::sync::Arc<Vec<u8>>)> = Vec::new();
+    for (i, (_, f)) in crate::theme::craft_font_faces_pub().into_iter().enumerate() {
+        mem.push((format!("mem/craft-{i}"), std::sync::Arc::new(f.to_vec())));
+    }
+    for (i, (name, bytes)) in fonts.into_iter().take(500).enumerate() {
+        if bytes.is_empty() || bytes.len() > (64 << 20) {
+            continue;
+        }
+        mem.push((format!("mem/local-{i}-{}", name.chars().filter(|c| c.is_ascii_alphanumeric()).take(40).collect::<String>()), std::sync::Arc::new(bytes)));
+    }
+    let mut faces: Vec<Face> = Vec::new();
+    for (key, bytes) in &mem {
+        for (index, family, names, style) in file_faces(bytes) {
+            faces.push(Face { family, names, path: PathBuf::from(key), index, weight: style_weight(&style), italic: style_italic(&style) });
+        }
+    }
+    let _ = MEM.set(std::sync::RwLock::new(mem));
+    let _ = CATALOG.set(faces);
 }
 
 /// A face keeps at most this many family names, so a hostile `name` table can't grow the catalog.
-#[cfg(not(target_arch = "wasm32"))]
 const MAX_FAMILY_NAMES: usize = 16;
 
 /// One face of one installed font file.
@@ -123,7 +156,6 @@ impl Face {
 }
 
 /// Whether a style name reads as italic or oblique.
-#[cfg(not(target_arch = "wasm32"))]
 fn style_italic(style: &str) -> bool {
     let s: String = style.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
     s.contains("italic") || s.contains("oblique")
@@ -131,7 +163,6 @@ fn style_italic(style: &str) -> bool {
 
 /// Every face in `data` as `(index, family, names, style)`, where `names` holds every family name
 /// (see [`Face::names`]). Damaged data yields nothing, never a panic.
-#[cfg(not(target_arch = "wasm32"))]
 fn file_faces(data: &[u8]) -> Vec<(u32, String, Vec<String>, String)> {
     use skrifa::raw::FileRef;
     use skrifa::{MetadataProvider, string::StringId};
@@ -208,6 +239,12 @@ static CATALOG: OnceLock<Vec<Face>> = OnceLock::new();
 
 /// The catalog of installed faces, scanned on first use. Blocks until the scan finishes.
 pub fn catalog() -> &'static [Face] {
+    #[cfg(target_arch = "wasm32")]
+    {
+        // Helply: the web catalog arrives asynchronously (`add_web_fonts`); never freeze it empty.
+        CATALOG.get().map(Vec::as_slice).unwrap_or(&[])
+    }
+    #[cfg(not(target_arch = "wasm32"))]
     CATALOG.get_or_init(|| scan_dirs(&system_font_dirs()))
 }
 

@@ -45,6 +45,9 @@ pub const WEB_ALLOWED: &[(&str, &str)] = &[
     ("Noto Sans Arabic", "Regular"),
 ];
 
+/// Helply: the OFL Bengali faces the Helply web build embeds (helply/fonts, added by its workflow).
+pub const HELPLY_BENGALI: &[&str] = &["Hind Siliguri", "Noto Sans Bengali", "Noto Serif Bengali", "Tiro Bangla", "Baloo Da 2", "Galada"];
+
 /// One validated `fonts/manifest.txt` row. Only the fields GridCraft consumes are kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManifestRow {
@@ -68,7 +71,7 @@ pub fn barred(family: &str) -> bool {
 
 /// Whether a web build may embed this exact family and style.
 pub fn web_allowed(family: &str, style: &str) -> bool {
-    WEB_ALLOWED.iter().any(|(f, s)| *f == family && *s == style)
+    WEB_ALLOWED.iter().any(|(f, s)| *f == family && *s == style) || HELPLY_BENGALI.contains(&family)
 }
 
 /// The exact script tags a required face must declare.

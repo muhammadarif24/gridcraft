@@ -20,6 +20,7 @@ pub fn start() {
             log::error!("missing <canvas id=\"{CANVAS_ID}\">");
             return;
         };
+        crate::helply_fonts::load().await;
         let mut options = eframe::WebOptions::default();
         if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
             let default_descriptor = std::sync::Arc::clone(&setup.device_descriptor);
