@@ -42,7 +42,7 @@ use font_setup::{candidates, craft_font_faces, font_definitions_impl, try_load};
 
 /// Helply: the embedded craft-fonts faces as (family, bytes), for the web font catalog.
 pub fn craft_font_faces_pub() -> Vec<(&'static str, &'static [u8])> {
-    craft_font_faces().into_iter().map(|(_, f)| (f.family, f.bytes)).collect()
+    font_setup::craft_font_faces().into_iter().map(|(_, f)| (f.family, f.bytes)).collect()
 }
 #[cfg(test)]
 pub(crate) use font_setup::{drop_unparseable_fonts, font_parses};
